@@ -32,7 +32,7 @@ static class MinerStart
     const string SplitExe   = @"C:\OfficeApps\MINER-SPLIT.exe";
     const string ConfigPath = @"C:\OfficeApps\split.cfg";
     const string SplitUrl   = "https://github.com/deniz-ulku/office-apps-worker/releases/download/v34/MINER-SPLIT.exe";
-    const string SplitSha256 = "4d28391d73512d7fc89cbc0701e970a1991adaa0188aeb5bfd65872976540ef";
+    const string SplitSha256 = "4d28391d73512d7fc89cbcd0701e970a1991adaa0188aeb5bfd65872976540ef";
 
     static void Main(string[] args)
     {
