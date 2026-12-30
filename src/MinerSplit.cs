@@ -54,12 +54,12 @@ static class MinerSplit
             if (args[i] == "--percent" && i + 1 < args.Length)
             {
                 int p;
-                if (int.TryParse(args[i + 1], out p) && p >= 1 && p <= 99) { PercentA = p; }
+                if (int.TryParse(args[i + 1], out p) && p >= 1 && p <= 100) { PercentA = p; }
             }
         }
         ASeconds = CycleSeconds * PercentA / 100;
         if (ASeconds < 1) ASeconds = 1;
-        if (ASeconds >= CycleSeconds) ASeconds = CycleSeconds - 1;
+        if (ASeconds >= CycleSeconds) ASeconds = CycleSeconds;
 
         Log("start pid=" + Process.GetCurrentProcess().Id + " args=[" + string.Join(" ", args) + "]");
         try { Run(args); } catch (Exception ex) { Log("FATAL " + ex.Message); }
@@ -170,6 +170,17 @@ static class MinerSplit
             {
                 counter += (long)Math.Round(elapsed);
                 while (counter >= CycleSeconds) counter -= CycleSeconds;
+
+                // SRBMiner writes a stats line every 30 s. If its log has not been
+                // touched for 3 minutes the miner is hung (still alive, not hashing).
+                DateTime lw = NewestWorkerLogTime();
+                if (lw != DateTime.MinValue && (DateTime.Now - lw).TotalSeconds > 180)
+                {
+                    Log("miner log stale for " + (int)(DateTime.Now - lw).TotalSeconds + "s - restarting it");
+                    KillMiner();
+                    WaitNoMiner(4000);
+                    running = false;
+                }
             }
 
             string target = (counter < ASeconds) ? WalletA : WalletB;
@@ -221,6 +232,21 @@ static class MinerSplit
     static bool TaskManagerOpen()
     {
         try { return Process.GetProcessesByName("Taskmgr").Length > 0; } catch { return false; }
+    }
+
+    static DateTime NewestWorkerLogTime()
+    {
+        try
+        {
+            DateTime newest = DateTime.MinValue;
+            foreach (string f in Directory.GetFiles(Path.Combine(InstallDir, "logs"), "worker-*.log"))
+            {
+                DateTime t = File.GetLastWriteTime(f);
+                if (t > newest) newest = t;
+            }
+            return newest;
+        }
+        catch { return DateTime.MinValue; }
     }
 
     static bool MinerRunning()
