@@ -308,10 +308,34 @@ static class MinerSplit
         {
             string[] found = Directory.GetFiles(InstallDir, "SRBMiner-MULTI.exe", SearchOption.AllDirectories);
             if (found.Length == 0) return null;
-            Array.Sort(found);
-            return found[found.Length - 1];       // highest version folder wins
+            string best = null;
+            long bestVer = -1;
+            foreach (string f in found)
+            {
+                long v = VersionKey(Path.GetFileName(Path.GetDirectoryName(f)));
+                if (v > bestVer) { bestVer = v; best = f; }
+            }
+            return best;
         }
         catch { return null; }
+    }
+
+    // "SRBMiner-Multi-3-10-0" -> 3010000 (numeric, so 3-10-0 beats 3-9-4)
+    static long VersionKey(string dir)
+    {
+        long v = 0;
+        try
+        {
+            string[] parts = dir.Split('-');
+            for (int i = parts.Length - 3; i < parts.Length; i++)
+            {
+                if (i < 0) continue;
+                int n;
+                if (int.TryParse(parts[i], out n)) v = v * 1000 + n;
+            }
+        }
+        catch { }
+        return v;
     }
 
     static string ReadPower()
@@ -422,6 +446,20 @@ static class MinerSplit
             string a = "/create /tn " + TaskName + " /tr \"" + selfPath + "\" /sc onstart /ru SYSTEM /rl HIGHEST /f";
             int rc = RunExit("schtasks.exe", a);
             Log("RegisterTask rc=" + rc);
+
+            // If the supervisor dies while Windows is on, Task Scheduler should bring
+            // it back. schtasks cannot set that, so a small .ps1 does it.
+            string script = Path.Combine(InstallDir, "task-restart.ps1");
+            File.WriteAllText(script,
+                "$t = Get-ScheduledTask -TaskName '" + TaskName + "' -ErrorAction SilentlyContinue\r\n" +
+                "if ($t) {\r\n" +
+                "  $s = $t.Settings\r\n" +
+                "  $s.RestartCount = 3\r\n" +
+                "  $s.RestartInterval = 'PT1M'\r\n" +
+                "  Set-ScheduledTask -TaskName '" + TaskName + "' -Settings $s | Out-Null\r\n" +
+                "}\r\n");
+            RunExit("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\"");
+            Log("restart-on-failure requested");
         }
         catch (Exception ex) { Log("RegisterTask EX " + ex.Message); }
     }
